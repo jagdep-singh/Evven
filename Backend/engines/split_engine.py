@@ -26,9 +26,19 @@ def calculate_splits(
         else:
             target_ids = all_members_id
 
-        share = round(total_amount / len(target_ids), 2)
+        # Each member has one balance, even if their ID appears twice.
+        members = list(dict.fromkeys(target_ids))
+        if not members:
+            raise HTTPException(status_code=400, detail="No members to split between")
 
-        return {uid: share for uid in target_ids}
+        cents = int(round(total_amount * 100))
+        share, remainder = divmod(cents, len(members))
+        # Give the last members one extra cent each, preserving selection order.
+        cutoff = len(members) - remainder
+        return {
+            uid: Decimal(share + (index >= cutoff)).scaleb(-2)
+            for index, uid in enumerate(members)
+        }
 
     elif split_type == "exact":
         if not splits_input:
