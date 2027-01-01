@@ -203,3 +203,35 @@ def test_invalid_split_type_is_rejected():
 
     assert exc_info.value.status_code == 400
     assert "Invalid split type" in exc_info.value.detail
+
+
+@pytest.mark.parametrize(
+    ("amount", "expected"),
+    [
+        ("100.00", ["33.33", "33.33", "33.34"]),
+        ("100.01", ["33.33", "33.34", "33.34"]),
+        ("0.02", ["0.00", "0.01", "0.01"]),
+    ],
+)
+def test_equal_split_preserves_every_cent(amount, expected):
+    members = [uuid4() for _ in range(4)]
+    selected = [members[2], members[0], members[1]]
+    result = calculate_splits(
+        Decimal(amount), members, "equal", equal_member_ids=selected
+    )
+    assert result == dict(zip(selected, map(Decimal, expected)))
+    assert sum(result.values()) == Decimal(amount)
+
+
+def test_equal_split_counts_each_member_once():
+    members = [uuid4(), uuid4()]
+    result = calculate_splits(
+        Decimal("1.01"), members, "equal", equal_member_ids=[*members, members[0]]
+    )
+    assert result == {members[0]: Decimal("0.50"), members[1]: Decimal("0.51")}
+
+
+def test_equal_split_without_members_is_invalid():
+    with pytest.raises(HTTPException) as exc:
+        calculate_splits(Decimal("1.00"), [], "equal")
+    assert exc.value.status_code == 400
